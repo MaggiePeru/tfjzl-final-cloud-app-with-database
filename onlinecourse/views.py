@@ -1,7 +1,7 @@
 from django.shortcuts import render
 from django.http import HttpResponseRedirect
 # <HINT> Import any new Models here
-from .models import Course, Enrollment
+from .models import Course, Enrollment, Question, Choice, Submission
 from django.contrib.auth.models import User
 from django.shortcuts import get_object_or_404, render, redirect
 from django.urls import reverse
@@ -123,14 +123,48 @@ def extract_answers(request):
            submitted_anwsers.append(choice_id)
    return submitted_anwsers
 
+def submit(request, course_id):
+    course = Course.objects.get(pk=course_id)
+    user = request.user
 
-# <HINT> Create an exam result view to check if learner passed exam and show their question results and result for each question,
-# you may implement it based on the following logic:
-        # Get course and submission based on their ids
-        # Get the selected choice ids from the submission record
-        # For each selected choice, check if it is a correct answer or not
-        # Calculate the total score
-#def show_exam_result(request, course_id, submission_id):
+    if request.method == 'POST':
+        submission = Submission.objects.create(enrollment=Enrollment.objects.get(user=user, course=course))
+        submitted_choice_ids = []
+        for key, value in request.POST.items():
+            if key.startswith('choice_'):
+                submitted_choice_ids.append(int(value))
+        
+        for choice_id in submitted_choice_ids:
+            choice = Choice.objects.get(pk=choice_id)
+            submission.choices.add(choice)
+            
+        submission.save()
+        return redirect('onlinecourse:show_exam_result', course_id=course.id, submission_id=submission.id)
+
+
+def show_exam_result(request, course_id, submission_id):
+    context = {}
+    course = Course.objects.get(pk=course_id)
+    submission = Submission.objects.get(pk=submission_id)
+    
+    total_score = 0
+    max_score = 0
+    
+    for question in course.question_set.all():
+        max_score += question.grade
+        if question.is_get_score(submission.choices.all()):
+            total_score += question.grade
+            
+    context['course'] = course
+    context['submission'] = submission
+    context['choices'] = submission.choices.all()
+    context['total_score'] = total_score
+    context['max_score'] = max_score
+    context['grade'] = int((total_score / max_score) * 100) if max_score > 0 else 0
+    
+    return render(request, 'onlinecourse/exam_result_bootstrap.html', context)
+
+
 
 
 
