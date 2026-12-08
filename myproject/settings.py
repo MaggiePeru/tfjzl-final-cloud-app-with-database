@@ -20,16 +20,24 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/3.0/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'aay0j_9b&ky3a7(8m8il+-1ud(scw12@w5!+5-=gsk6ynzi0ls'
+# La configuración sensible viene de variables de entorno (ver .env.example).
+# Los valores por defecto sirven solo para desarrollo local.
+DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() in ('1', 'true', 'yes')
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY')
+if not SECRET_KEY:
+    if not DEBUG:
+        raise RuntimeError('Define DJANGO_SECRET_KEY cuando DJANGO_DEBUG es False.')
+    SECRET_KEY = 'clave-solo-para-desarrollo-local'
 
-# <HINT> add your cloud host here
-ALLOWED_HOSTS = []
 
-CSRF_TRUSTED_ORIGINS = ['https://*.cognitiveclass.ai']
+def _lista(nombre, por_defecto=''):
+    valor = os.environ.get(nombre, por_defecto)
+    return [item.strip() for item in valor.split(',') if item.strip()]
+
+
+ALLOWED_HOSTS = _lista('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1')
+CSRF_TRUSTED_ORIGINS = _lista('DJANGO_CSRF_TRUSTED_ORIGINS')
 
 # Application definition
 INSTALLED_APPS = [
@@ -125,4 +133,3 @@ STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'static')
 MEDIA_ROOT = os.path.join(STATIC_ROOT, 'media')
 MEDIA_URL = '/media/'
-
