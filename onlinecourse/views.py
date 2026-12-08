@@ -1,7 +1,8 @@
-from django.shortcuts import render
-from django.http import HttpResponseRedirect
+from django.http import HttpResponseRedirect, HttpResponseForbidden
+from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 # <HINT> Import any new Models here
-from .models import Course, Enrollment, Question, Choice, Submission
+from .models import Course, Enrollment, Choice, Submission
 from django.contrib.auth.models import User
 from django.shortcuts import get_object_or_404, render, redirect
 from django.urls import reverse
@@ -23,12 +24,7 @@ def registration_request(request):
         password = request.POST['psw']
         first_name = request.POST['firstname']
         last_name = request.POST['lastname']
-        user_exist = False
-        try:
-            User.objects.get(username=username)
-            user_exist = True
-        except:
-            logger.error("New user")
+        user_exist = User.objects.filter(username=username).exists()
         if not user_exist:
             user = User.objects.create_user(username=username, first_name=first_name, last_name=last_name,
                                             password=password)
@@ -103,68 +99,55 @@ def enroll(request, course_id):
     return HttpResponseRedirect(reverse(viewname='onlinecourse:course_details', args=(course.id,)))
 
 
-# <HINT> Create a submit view to create an exam submission record for a course enrollment,
-# you may implement it based on following logic:
-         # Get user and course object, then get the associated enrollment object created when the user enrolled the course
-         # Create a submission object referring to the enrollment
-         # Collect the selected choices from exam form
-         # Add each selected choice object to the submission object
-         # Redirect to show_exam_result with the submission id
-#def submit(request, course_id):
-
-
-# An example method to collect the selected choices from the exam form from the request object
 def extract_answers(request):
-   submitted_anwsers = []
-   for key in request.POST:
-       if key.startswith('choice'):
-           value = request.POST[key]
-           choice_id = int(value)
-           submitted_anwsers.append(choice_id)
-   return submitted_anwsers
+    """Devuelve los ids de las opciones marcadas en el examen (campos 'choice_...')."""
+    respuestas = []
+    for key, value in request.POST.items():
+        if key.startswith('choice'):
+            try:
+                respuestas.append(int(value))
+            except ValueError:
+                continue
+    return respuestas
 
+
+@login_required
+@require_POST
 def submit(request, course_id):
-    course = Course.objects.get(pk=course_id)
-    user = request.user
+    """Guarda las respuestas del examen del usuario matriculado en el curso."""
+    course = get_object_or_404(Course, pk=course_id)
+    enrollment = Enrollment.objects.filter(user=request.user, course=course).first()
+    if enrollment is None:
+        return HttpResponseForbidden('Debes matricularte en el curso para rendir el examen.')
 
-    if request.method == 'POST':
-        submission = Submission.objects.create(enrollment=Enrollment.objects.get(user=user, course=course))
-        submitted_choice_ids = []
-        for key, value in request.POST.items():
-            if key.startswith('choice_'):
-                submitted_choice_ids.append(int(value))
-        
-        for choice_id in submitted_choice_ids:
-            choice = Choice.objects.get(pk=choice_id)
-            submission.choices.add(choice)
-            
-        submission.save()
-        return redirect('onlinecourse:show_exam_result', course_id=course.id, submission_id=submission.id)
+    choices = Choice.objects.filter(
+        pk__in=extract_answers(request), question__course=course
+    )
+    submission = Submission.objects.create(enrollment=enrollment)
+    submission.choices.set(choices)
+    return redirect('onlinecourse:show_exam_result', course_id=course.id, submission_id=submission.id)
 
 
 def show_exam_result(request, course_id, submission_id):
     context = {}
-    course = Course.objects.get(pk=course_id)
-    submission = Submission.objects.get(pk=submission_id)
-    
+    course = get_object_or_404(Course, pk=course_id)
+    submission = get_object_or_404(
+        Submission, pk=submission_id, enrollment__course=course
+    )
+
     total_score = 0
     max_score = 0
-    
+
     for question in course.question_set.all():
         max_score += question.grade
         if question.is_get_score(submission.choices.all()):
             total_score += question.grade
-            
+
     context['course'] = course
     context['submission'] = submission
     context['choices'] = submission.choices.all()
     context['total_score'] = total_score
     context['max_score'] = max_score
     context['grade'] = int((total_score / max_score) * 100) if max_score > 0 else 0
-    
+
     return render(request, 'onlinecourse/exam_result_bootstrap.html', context)
-
-
-
-
-

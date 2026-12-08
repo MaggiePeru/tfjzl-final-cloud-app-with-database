@@ -6,7 +6,6 @@ except Exception:
     print("There was an error loading django modules. Do you have django installed?")
     sys.exit()
 from django.conf import settings
-import uuid
 
 
 class Instructor(models.Model):
@@ -94,12 +93,14 @@ class Question(models.Model):
         return "Question: " + self.content
 
     def is_get_score(self, selected_ids):
-        all_answers = self.choice_set.filter(is_correct=True).count()
-        selected_correct = self.choice_set.filter(is_correct=True, id__in=selected_ids).count()
-        if all_answers == selected_correct:
-            return True
-        else:
-            return False
+        """True si el estudiante marcó exactamente las opciones correctas
+        (todas las correctas y ninguna incorrecta)."""
+        selected_ids = {getattr(item, 'pk', item) for item in selected_ids}
+        correctas = set(self.choice_set.filter(is_correct=True).values_list('id', flat=True))
+        marcadas_de_esta_pregunta = set(
+            self.choice_set.filter(id__in=selected_ids).values_list('id', flat=True)
+        )
+        return bool(correctas) and marcadas_de_esta_pregunta == correctas
 
 
 class Choice(models.Model):
